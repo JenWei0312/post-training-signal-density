@@ -1,0 +1,16 @@
+brain_dump.md
+# macOS & Python
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Datasets & large databases (never commit these!)
+data/mini_dev/
+*.sqlite
+*.db
+
+# Eval outputs & logs
+eval/*.jsonl
+wandb/
