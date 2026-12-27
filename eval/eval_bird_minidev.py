@@ -27,16 +27,36 @@ SYSTEM_PROMPT = (
 )
 
 
+# add get three sample rows from each table to the schema for better context in vLLM KV-cache
 @lru_cache(maxsize=None)
-def get_sqlite_schema(db_path: Path) -> str:
-    """Extract and cache CREATE TABLE DDL statements from a read-only SQLite DB."""
+def get_sqlite_schema(db_path: Path, sample_rows: int = 3) -> str:
+    """Extract and cache CREATE TABLE DDL + sample rows from a read-only SQLite DB."""
     uri = f"file:{db_path.resolve()}?mode=ro&immutable=1"
     conn = sqlite3.connect(uri, uri=True)
     try:
-        rows = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL;"
+        tables = conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL;"
         ).fetchall()
-        return "\n\n".join(row[0].strip() for row in rows if row[0])
+        blocks: list[str] = []
+        for name, ddl in tables:
+            block = ddl.strip()
+            if sample_rows > 0:
+                try:
+                    cur = conn.execute(f'SELECT * FROM "{name}" LIMIT {sample_rows};')
+                    cols = [d[0] for d in cur.description]
+                    rows = cur.fetchall()
+                    if rows:
+                        # Truncate very long cell values so prompts stay compact
+                        fmt_rows = [
+                            tuple(str(v)[:60] + ("..." if len(str(v)) > 60 else "") for v in r)
+                            for r in rows
+                        ]
+                        sample_txt = "\n".join(str(r) for r in fmt_rows)
+                        block += f"\n/* {len(rows)} example rows from {name} ({', '.join(cols)}):\n{sample_txt}\n*/"
+                except sqlite3.Error:
+                    pass
+            blocks.append(block)
+        return "\n\n".join(blocks)
     finally:
         conn.close()
 

@@ -53,38 +53,6 @@ def _sqlite_worker(db_path: str, sql: str, result_queue: mp.Queue) -> None:
         if conn is not None:
             conn.close()
 
-"""
-def execute_sql(
-    db_path: str | Path,
-    sql: str,
-    timeout_s: float = 5.0,
-) -> ExecutionResult:
-    #Run SQL against a read-only SQLite DB with a hard process timeout.
-    sql = sql.strip()
-    if not sql:
-        return ExecutionResult(success=False, error="Empty SQL query")
-
-    resolved_path = str(Path(db_path).resolve())
-    ctx = mp.get_context("spawn")
-    queue: mp.Queue = ctx.Queue()
-    proc = ctx.Process(target=_sqlite_worker, args=(resolved_path, sql, queue))
-    proc.start()
-    proc.join(timeout=timeout_s)
-
-    if proc.is_alive():
-        proc.terminate()
-        proc.join(timeout=1.0)
-        if proc.is_alive():
-            proc.kill()
-            proc.join()
-        return ExecutionResult(success=False, error="Query timed out", timed_out=True)
-
-    if not queue.empty():
-        return queue.get()
-
-    return ExecutionResult(success=False, error="Worker exited without returning a result")
-"""
-
 from queue import Empty  # add to imports at top of file
 
 
