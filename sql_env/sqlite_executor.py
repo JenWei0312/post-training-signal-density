@@ -21,18 +21,29 @@ class ExecutionResult:
 def extract_sql(completion: str) -> str:
     """Extract the final SQL query from a model completion.
 
-    Handles optional <think>...</think> blocks, ```sql fences, or raw SQL.
+    Handles both <think>...</think> and prompt-prefilled ...</think> blocks,
+    preferring ```sql fences before falling back to generic SQL code blocks.
     """
     if not completion:
         return ""
 
-    # Strip reasoning blocks if present
-    text = re.sub(r"<think>.*?</think>", "", completion, flags=re.DOTALL).strip()
+    # Qwen3/3.5 prefills <think> in the prompt, so completion often only has </think>
+    if "</think>" in completion:
+        text = completion.rsplit("</think>", 1)[-1].strip()
+    else:
+        text = re.sub(r"<think>.*", "", completion, flags=re.DOTALL).strip()
 
-    # Prefer the last fenced ```sql ... ``` (or generic ``` ... ```) block
-    fenced = re.findall(r"```(?:sql)?\s*(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
-    if fenced:
-        return fenced[-1].strip()
+    # 1. Prefer the last explicit ```sql ... ``` block
+    sql_blocks = re.findall(r"```sql\s*(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
+    if sql_blocks:
+        return sql_blocks[-1].strip()
+
+    # 2. Fall back to the last generic ``` ... ``` block that actually looks like SQL
+    generic_blocks = re.findall(r"```\s*(.*?)```", text, flags=re.DOTALL)
+    for block in reversed(generic_blocks):
+        cleaned = block.strip()
+        if re.match(r"^(?:SELECT|WITH)\b", cleaned, flags=re.IGNORECASE):
+            return cleaned
 
     return text.strip()
 
